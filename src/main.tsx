@@ -1,3 +1,5 @@
+import {AuthProvider} from './AuthContext'
+import {CloudSyncPanel} from './CloudSyncPanel'
 import React,{useEffect,useRef,useState} from 'react'
 import {createRoot} from 'react-dom/client'
 import * as C from './core'
@@ -13,6 +15,16 @@ function load():{st:C.AppState;note:string}{
  return{st:C.freshState(),note:''}}
 function save(st:C.AppState){try{localStorage.setItem(KEY,JSON.stringify(st));const k='air1.bak.'+C.dk(new Date());if(!localStorage.getItem(k))localStorage.setItem(k,JSON.stringify(st))
  Object.keys(localStorage).filter(x=>x.startsWith('air1.bak.')).sort().slice(0,-7).forEach(x=>localStorage.removeItem(x));return true}catch{return false}}
+function backupBeforeCloudReplace(st:C.AppState):string|null{
+ try{
+  const k='air1.cloud-restore.'+Date.now()
+  localStorage.setItem(k,JSON.stringify(st))
+  return k
+ }catch{
+  return null
+ }
+}
+
 const ACTS:[string,C.Cat][]=[['Physics','study'],['Chemistry','study'],['Mathematics','study'],['Biology','study'],['Revision','study'],['DPP','study'],['PYQ','study'],['NCERT','study'],['Test','study'],['Sleep','sleep'],['Meal','meal'],['Bath','body'],['Gym','body'],['Walking','body'],['Coaching','coach'],['Travel','travel'],['Family time','family'],['Reels','distraction'],['YouTube','distraction'],['Gaming','distraction'],['FRAMEORA work','creative'],['Editing','creative'],['Photography','creative'],['Research','creative']]
 const hh=(ms:number)=>new Date(ms).toLocaleTimeString([],{hour:'2-digit',minute:'2-digit'})
 const mmss=(s:number)=>String(Math.floor(Math.max(0,s)/60)).padStart(2,'0')+':'+String(Math.max(0,s)%60|0).padStart(2,'0')
@@ -91,10 +103,29 @@ function App(){
   <div className="mu sm">Live lectures are not auto-planned; add them manually in Plan.</div>
   <div className="row" style={{justifyContent:'flex-start',marginTop:8}}>{(['min','target','stretch'] as const).map(l=><button key={l} className={S.level===l?'p':''} onClick={()=>apply(s=>({...s,settings:{...s.settings,level:l}}))}>{l}</button>)}<button className="p" onClick={()=>apply(s=>C.plan8(s,new Date(),{reason:'Settings applied'}))}>Apply & replan</button></div></div>
   <h2>Notifications</h2><div className="card sm">Status: {'Notification' in window?Notification.permission:'unsupported'}. Reminders work only while this app is open or backgrounded in the browser. True background push (app closed) needs a push server and is not set up yet. <button onClick={()=>'Notification' in window&&Notification.requestPermission().then(()=>setNow(new Date()))}>Enable</button></div>
-  <h2>Cloud sync</h2><div className="card sm">{import.meta.env.VITE_SUPABASE_URL?'Supabase variables found, but sync is not implemented in this build. Data is local-only.':'Local mode: Supabase not configured. Data is saved only in this browser — export backups regularly.'}</div>
+  <h2>Account & Cloud Sync</h2>
+
+<CloudSyncPanel
+  st={st}
+  onUseCloud={(cloudState) => {
+    const backup = backupBeforeCloudReplace(ref.current)
+
+    if (!backup) {
+      setMsg('Could not create a local restore point. Cloud planner was not loaded.')
+      return false
+    }
+
+    apply(() => cloudState)
+    return true
+  }}
+/>
   <h2>Backup</h2><div className="card row" style={{justifyContent:'flex-start'}}><button onClick={()=>{const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([C.exportState(ref.current)],{type:'application/json'}));a.download='air1-backup-'+today+'.json';a.click()}}>Export JSON</button>
    <label className="mu sm">Import: <input type="file" accept=".json" onChange={async e=>{const f=e.target.files?.[0];if(!f)return;try{const n=C.parseBackup(await f.text());localStorage.setItem('air1.bak.before-import-'+Date.now(),JSON.stringify(ref.current));apply(()=>C.plan8(n,new Date(),{reason:'Backup imported'}));setMsg('Backup validated and imported. Previous data saved as a restore point.')}catch(x){setMsg('Import rejected: '+(x as Error).message)}}}/></label></div>
   <div className="card sm mu">Tests and screen-time data from earlier versions are preserved inside your backup, but their screens are not in this build yet.</div></>}
  <Popup st={st} apply={apply}/>{toast&&<div className="toast" onClick={()=>setToast('')}>{toast.split('\n').map((x,i)=><div key={i} className={i?'sm mu':''}><b>{i?'':x}</b>{i?x:''}</div>)}<div className="sm mu">tap to dismiss</div></div>}
  <nav>{tabs.map(x=><button key={x} className={tab===x?'on':''} onClick={()=>setTab(x)}>{x}</button>)}</nav></main>}
-createRoot(document.getElementById('root')!).render(<App/>)
+createRoot(document.getElementById('root')!).render(
+  <AuthProvider>
+    <App/>
+  </AuthProvider>
+)
