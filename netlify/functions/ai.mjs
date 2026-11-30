@@ -10,7 +10,10 @@ export default async (req, _ctx, env = process.env) => {
   const lang = { mr: 'Marathi', hi: 'Hindi' }[b.lang] || 'English'
   const r = await fetch('https://api.anthropic.com/v1/messages', { method: 'POST', headers: { 'content-type': 'application/json', 'x-api-key': env.ANTHROPIC_API_KEY, 'anthropic-version': '2023-06-01' },
     body: JSON.stringify({ model: env.AI_MODEL || 'claude-sonnet-5-5', max_tokens: 700, system: SYS(lang) + '\n\nCONTEXT:\n' + JSON.stringify(b.context || {}).slice(0, 8000), messages: msgs }) })
-  if (!r.ok) return j({ error: `AI provider error (${r.status})` }, 502)
+  if (!r.ok) {
+  const detail = await r.text()
+  return j({ error: `AI provider error (${r.status}): ${detail.slice(0, 1000)}` }, 502)
+}
   const d = await r.json()
   return j({ text: (d.content || []).filter(c => c.type === 'text').map(c => c.text).join('\n') })
 }
